@@ -14,6 +14,7 @@
 //   "command": "./gradlew :app:recordPaparazziDebug", // overrides the tool's default
 //   "images": ["**/src/test/snapshots/images/*.png"], // where the recorded images land (relative to dir)
 //   "scheme": "App", "destination": "platform=iOS Simulator,name=iPhone 16", // swift-snapshot with xcodebuild
+//   "viewport": "Pixel 5",                             // device label when the file names carry none
 //   "env": { "KEY": "value" }
 // }
 //
@@ -116,7 +117,7 @@ function describe(rel) {
   const viewport = dev ? dev[1].replace(/[_-]/g, ' ').replace(/\s+/g, ' ').toLowerCase() : 'snapshot';
   // The label leaves out the device and light/dark, so one preview's variants group together.
   // swift-snapshot-testing: testLogin.1.png → "Login" (drops the test prefix and the assertion counter).
-  const tail = last.replace(SCHEME, '$1').replace(dev ? dev[1] : /$^/, '').replace(/^test(?=[A-Z_])_?/, '').replace(/[._-]\d+$/, '');
+  const tail = last.replace(SCHEME, '$1').replace(/(^|[^a-z])(light|day)(?=[^a-z]|$)/i, '$1').replace(dev ? dev[1] : /$^/, '').replace(/^test(?=[A-Z_])_?/, '').replace(/[._-]\d+$/, '');
   const label = [...parts, tail].join(' › ')
     .replace(/[_.-]+/g, ' ').replace(/\s+/g, ' ').replace(/\s+›/g, ' ›').trim();
   const name = rel.replace(/\.png$/i, '').replace(/^(?:.*\/)?(?:src\/test\/snapshots\/images|build\/outputs\/roborazzi)\//, '')
@@ -187,7 +188,8 @@ function main() {
     seen.add(name);
     const file = `${name}.png`;
     fs.copyFileSync(path.join(dir, r), path.join(a.out, file));
-    manifest.push({ ...d, name, file, source: r });
+    // snapshots.viewport names the device when the file names don't (e.g. "Pixel 5").
+    manifest.push({ ...d, viewport: d.viewport === 'snapshot' && s.viewport ? String(s.viewport) : d.viewport, name, file, source: r });
   }
   fs.writeFileSync(path.join(a.out, 'manifest.json'), JSON.stringify(manifest, null, 2));
   console.log(JSON.stringify({ tool: toolName, captured: manifest.length, warnings }));

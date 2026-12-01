@@ -655,6 +655,7 @@ cat > screens.json <<'J'
  {"name":"CardTest_default","button":[229,231,235]},{"name":"NewTest_added","button":[22,163,74]}]
 J
 git add screens.json && commit "violet buttons"
+check "light and dark variants share one label" node -e 'const {describe}=require(process.argv[1]);const a=describe("app/src/test/snapshots/images/com.example.tidepool.snapshots_Home_light.png"),b=describe("app/src/test/snapshots/images/com.example.tidepool.snapshots_Home_dark.png");process.exit(a.route==="Home"&&b.route==="Home"&&a.scheme==="light"&&b.scheme==="dark"?0:1)' "$S/snapshots.cjs"
 check "detects Paparazzi from the Gradle build" test "$(node "$S/snapshots.cjs" --dir "$SNP" --detect)" = paparazzi
 UI_DIFF_SCRIPTS="$S" bash "$S/run.sh" --base HEAD~1 > "$TMP/snap.out" 2> "$TMP/snap.err"
 check "run.sh --snapshots (from config) exits 0" test $? = 0
@@ -665,6 +666,8 @@ expect "$R/run.json" 'd.snapshots === "paparazzi" && !d.ports && d.images === 5 
 expect "$TMP/snap.err" 'has(d, "recording paparazzi snapshots on base") && has(d, "head: 4 snapshot(s)")' "logs each side's recording"
 node "$S/comment.cjs" --report "$R" --base-url https://example.test > "$TMP/snap.md" 2>/dev/null
 expect "$TMP/snap.md" 'has(d, "Checked all 5 snapshots (4 previews) the paparazzi suite records")' "comment states snapshot coverage"
+node "$S/comment.cjs" --report "$R" --base-url https://example.test --auto-summary > "$TMP/snap-auto.md" 2>/dev/null
+expect "$TMP/snap-auto.md" '!/visual only/i.test(d)' "image-only snapshots are never tagged visual only"
 check "user's checkout untouched (committed images not re-recorded)" tree_clean "$SNP"
 check "temporary worktrees removed" no_extra_worktrees "$SNP"
 # Uncommitted edits are rendered in a head worktree, never by re-recording in the checkout.

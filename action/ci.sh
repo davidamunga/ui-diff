@@ -84,8 +84,13 @@ CONFIG="${UI_DIFF_CONFIG:-}"
 [ -z "$CONFIG" ] || [ -f "$CONFIG" ] || fail "config file $CONFIG not found"
 CFG_ROUTES=0
 [ -z "$CONFIG" ] || CFG_ROUTES="$(node -e 'console.log((require(require("path").resolve(process.argv[1])).routes || []).length)' "$CONFIG")"
+# Snapshot mode (native mobile, "snapshots" in the config): the snapshot suite decides what's
+# captured, so there are no routes to pick and no browser to set up.
+SNAP=0
+[ -z "$CONFIG" ] || SNAP="$(node -e 'console.log(require(require("path").resolve(process.argv[1])).snapshots ? 1 : 0)' "$CONFIG")"
+[ "$SNAP" = 0 ] || note "snapshot mode: recording the native snapshot tests on base and head"
 AUTO=0
-if [ -z "${UI_DIFF_ROUTES:-}" ] && [ "$CFG_ROUTES" = 0 ]; then
+if [ "$SNAP" = 0 ] && [ -z "${UI_DIFF_ROUTES:-}" ] && [ "$CFG_ROUTES" = 0 ]; then
   [ "${UI_DIFF_AUTO_ROUTES:-true}" != false ] ||
     fail "no routes to capture. Set the 'routes' input (e.g. routes: /,/pricing) or add \"routes\" to .ui-diff.json (auto-routes is off)."
   AUTO=1
@@ -118,14 +123,14 @@ fi
 
 # --- tools: Chromium needs system libraries the runner may not have ------------------
 TOOLS="$(bash "$S/setup.sh" | tail -n 1)"
-if [ "$(uname)" = Linux ] && ! node -e 'require(require.resolve("playwright", { paths: [process.argv[1]] })).chromium.launch().then((b) => b.close())' "$TOOLS" >/dev/null 2>&1; then
+if [ "$SNAP" = 0 ] && [ "$(uname)" = Linux ] && ! node -e 'require(require.resolve("playwright", { paths: [process.argv[1]] })).chromium.launch().then((b) => b.close())' "$TOOLS" >/dev/null 2>&1; then
   note "installing Chromium's system dependencies"
   (cd "$TOOLS" && npx playwright install-deps chromium) >&2
 fi
 
 # --- run, publish, comment --------------------------------------------------------
 RUN=(--base "${UI_DIFF_BASE:-$BASE_SHA}" --head "$HEAD_SHA")
-[ -z "${UI_DIFF_ROUTES:-}" ] || RUN+=(--routes "$UI_DIFF_ROUTES")
+[ "$SNAP" = 1 ] || [ -z "${UI_DIFF_ROUTES:-}" ] || RUN+=(--routes "$UI_DIFF_ROUTES")
 [ -z "${UI_DIFF_VIEWPORTS:-}" ] || RUN+=(--viewports "$UI_DIFF_VIEWPORTS")
 [ -z "${UI_DIFF_SCHEMES:-}" ] || RUN+=(--schemes "$UI_DIFF_SCHEMES")
 [ -z "${UI_DIFF_DEV:-}" ] || RUN+=(--dev "$UI_DIFF_DEV")
