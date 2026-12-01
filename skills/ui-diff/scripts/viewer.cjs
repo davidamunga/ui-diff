@@ -144,7 +144,9 @@ const stats = [
   summary.error && `⚠️ ${summary.error} failed`,
   problemCount && `<span class="warn">⚠️ ${problemCount} possible problem${problemCount > 1 ? 's' : ''}</span>`,
 ].filter(Boolean).join(' · ');
-const runLine = run
+const runLine = run && run.snapshots
+  ? `<p class="muted">Checked all ${run.images} snapshot${run.images === 1 ? '' : 's'} (${run.routes.length} preview${run.routes.length === 1 ? '' : 's'}) the ${esc(run.snapshots)} suite records: <code>${esc(run.base.sha.slice(0, 7))}</code> → <code>${esc(run.head.sha.slice(0, 7))}</code>${run.head.dirty ? ' + uncommitted changes' : ''}. Screens without a snapshot test were not checked.</p>`
+  : run
   ? `<p class="muted">Checked ${run.routes.map((r) => `<code>${esc(r)}</code>`).join(', ')} at ${esc(run.viewports.join(', '))}${run.schemes.length > 1 ? ` (${esc(run.schemes.join(', '))})` : ''}: <code>${esc(run.base.sha.slice(0, 7))}</code> → <code>${esc(run.head.sha.slice(0, 7))}</code>${run.head.dirty ? ' + uncommitted changes' : ''}. Pages not listed were not checked.</p>`
   : '';
 const summaryHtml = fs.existsSync(summaryPath) ? `<article class="summary">${markdown(fs.readFileSync(summaryPath, 'utf8'))}</article>` : '';

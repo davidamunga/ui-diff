@@ -505,6 +505,13 @@ function main() {
     if (item.status !== 'changed') continue;
     const b = load(a.before, item.file);
     const af = load(a.after, item.file);
+    if (!b && !af) {
+      // Snapshot mode (native previews): only images, no element data to measure.
+      item.flow = { kind: 'visual', changes: [] };
+      md.push(`## ${item.route || item.name} — ${item.viewport}${item.scheme && item.scheme !== 'light' ? ` · ${item.scheme}` : ''}`, '',
+        `- Image only (no element data); ${(item.regions || []).length} changed area(s). Describe the change from the zoom images.`, '');
+      continue;
+    }
     if (!b || !af) continue;
     const again = a.recheck ? load(a.recheck, item.file) : null;
     item.measured = compare(b, af, again ? noisyElements(b, again) : undefined);

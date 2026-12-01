@@ -639,6 +639,49 @@ expect "$REPO/.ui-diff/report/run.json" 'JSON.stringify([...d.routes].sort()) ==
 expect "$TMP/auto.err" 'has(d, "/pricing.html [high]") && has(d, "new page new.html") && has(d, "imports style.css")' "logs each route with its reasons"
 check "routes.cjs --base in the repo (git mode) agrees" test "$(node "$S/routes.cjs" --base main --print | tr ',' '\n' | sort | tr '\n' ,)" = "/,/new.html,/pricing.html,"
 
+section "e2e: native snapshot mode (--snapshots, Paparazzi layout, fake recorder)"
+SNP="$TMP/snap"
+mkdir -p "$SNP" && cd "$SNP" && git init -q -b main
+cp "$FIX/snapshots/record.cjs" .
+echo 'plugins { id("app.cash.paparazzi") version "2.0.0" }' > build.gradle.kts
+echo '{ "snapshots": { "command": "node record.cjs" } }' > .ui-diff.json
+cat > screens.json <<'J'
+[{"name":"ButtonTest_primary","button":[37,99,235]},{"name":"ButtonTest_primary_dark","dark":true,"button":[37,99,235]},
+ {"name":"CardTest_default","button":[229,231,235]},{"name":"OldTest_gone","button":[0,0,0]}]
+J
+UI_DIFF_SCRIPTS="$S" node record.cjs && git add -A && commit "snapshots"
+cat > screens.json <<'J'
+[{"name":"ButtonTest_primary","button":[124,58,237]},{"name":"ButtonTest_primary_dark","dark":true,"button":[124,58,237]},
+ {"name":"CardTest_default","button":[229,231,235]},{"name":"NewTest_added","button":[22,163,74]}]
+J
+git add screens.json && commit "violet buttons"
+check "detects Paparazzi from the Gradle build" test "$(node "$S/snapshots.cjs" --dir "$SNP" --detect)" = paparazzi
+UI_DIFF_SCRIPTS="$S" bash "$S/run.sh" --base HEAD~1 > "$TMP/snap.out" 2> "$TMP/snap.err"
+check "run.sh --snapshots (from config) exits 0" test $? = 0
+R="$SNP/.ui-diff/report"
+expect "$R/results.json" 'd.summary.changed === 2 && d.summary.added === 1 && d.summary.removed === 1 && d.summary.unchanged === 1' "2 changed, 1 added, 1 removed (the stale committed image), 1 unchanged"
+expect "$R/results.json" '((i) => i.route === "ButtonTest primary" && i.scheme === "dark" && i.regions.length === 1)(item(d, "com.example.app_ButtonTest_primary_dark.png"))' "label drops the package and dark suffix; scheme is dark"
+expect "$R/run.json" 'd.snapshots === "paparazzi" && !d.ports && d.images === 5 && d.routes.length === 4' "run.json records the snapshot tool, no ports"
+expect "$TMP/snap.err" 'has(d, "recording paparazzi snapshots on base") && has(d, "head: 4 snapshot(s)")' "logs each side's recording"
+node "$S/comment.cjs" --report "$R" --base-url https://example.test > "$TMP/snap.md" 2>/dev/null
+expect "$TMP/snap.md" 'has(d, "Checked all 5 snapshots (4 previews) the paparazzi suite records")' "comment states snapshot coverage"
+check "user's checkout untouched (committed images not re-recorded)" tree_clean "$SNP"
+check "temporary worktrees removed" no_extra_worktrees "$SNP"
+# Uncommitted edits are rendered in a head worktree, never by re-recording in the checkout.
+sed -i.bak 's/22,163,74/220,38,38/' screens.json && rm screens.json.bak
+UI_DIFF_SCRIPTS="$S" bash "$S/run.sh" --base HEAD > /dev/null 2> "$TMP/snap2.err"
+check "uncommitted run exits 0" test $? = 0
+expect "$R/results.json" 'd.summary.changed === 1 && item(d, "com.example.app_NewTest_added.png").status === "changed"' "uncommitted edit shows up as the one change"
+expect "$R/run.json" 'd.head.dirty === true' "run.json marks head as dirty"
+check "only screens.json is modified in the checkout" test "$(git status --porcelain)" = " M screens.json"
+git checkout -q -- screens.json
+echo '{ "snapshots": { "command": "exit 3" } }' > "$TMP/snapfail.json"
+UI_DIFF_SCRIPTS="$S" bash "$S/run.sh" --base HEAD~1 --config "$TMP/snapfail.json" > /dev/null 2> "$TMP/snapfail.err"
+check "failing snapshot command → non-zero exit" test $? != 0
+expect "$TMP/snapfail.err" 'has(d, "base snapshot run failed") && has(d, "recorded no images")' "says which side failed and why"
+check "worktrees removed after failure" no_extra_worktrees "$SNP"
+cd "$REPO"
+
 section "e2e: failures are reported and cleaned up"
 bash "$S/run.sh" --base HEAD~1 --dev "sh -c 'echo boom >&2; exit 3'" > /dev/null 2> "$TMP/fail.err"
 check "run.sh exits non-zero" test $? != 0
