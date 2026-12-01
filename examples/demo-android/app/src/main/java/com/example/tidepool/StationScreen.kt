@@ -29,7 +29,7 @@ fun StationScreen() = Screen("Stations") {
     Spacer(Modifier.height(8.dp))
     Row(Modifier.fillMaxWidth().height(120.dp), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.Bottom) {
       levels.forEach { l ->
-        Box(Modifier.weight(1f).fillMaxHeight(l).background(MaterialTheme.colorScheme.primary.copy(alpha = 0.85f), RoundedCornerShape(topStart = 4.dp, topEnd = 4.dp)))
+        Box(Modifier.weight(1f).fillMaxHeight(l).background(MaterialTheme.colorScheme.primary.copy(alpha = 0.45f), RoundedCornerShape(topStart = 4.dp, topEnd = 4.dp)))
       }
     }
   }

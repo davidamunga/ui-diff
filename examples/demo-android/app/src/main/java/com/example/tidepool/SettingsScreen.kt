@@ -15,6 +15,7 @@ fun SettingsScreen() = Screen("Settings") {
     Text("Profile", fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurface)
     OutlinedTextField(value = "Ada Moreno", onValueChange = {}, label = { Text("Name") }, modifier = Modifier.fillMaxWidth())
     OutlinedTextField(value = "ada@tidepool.example", onValueChange = {}, label = { Text("Email") }, modifier = Modifier.fillMaxWidth())
+    OutlinedTextField(value = "", onValueChange = {}, label = { Text("Phone (for SMS alerts)") }, modifier = Modifier.fillMaxWidth())
   }
   TideCard {
     Text("Alerts", fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurface)
