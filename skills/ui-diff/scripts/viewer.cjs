@@ -89,7 +89,7 @@ function changed(i) {
   const zoomed = (i.regions || []).filter((r) => r.zoom);
   const zooms = zoomed.length
     ? `<h3>Changed areas</h3><div class="zooms">${zoomed.map((r, n) => `
-      <figure class="zoom"><figcaption>Area ${n + 1}${r.annotation ? ` · <strong>${r.annotation.kind === 'flow' ? '🔀 Flow change' : 'Visual only'}</strong>${r.annotation.note ? ` · ${esc(r.annotation.note)}` : ''}` : ''} <span>${r.width}×${r.height} at ${r.x},${r.y}</span></figcaption>
+      <figure class="zoom"><figcaption>Area ${n + 1}${r.annotation ? `${r.annotation.kind ? ` · <strong>${r.annotation.kind === 'flow' ? '🔀 Flow change' : 'Visual only'}</strong>` : ''}${r.annotation.note ? ` · ${esc(r.annotation.note)}` : ''}` : ''} <span>${r.width}×${r.height} at ${r.x},${r.y}</span></figcaption>
         <div class="trio${r.zoom.flip ? ' four' : ''}">${['before', 'after', 'diff', 'flip'].filter((s) => r.zoom[s]).map((s) => `<div><span class="cap">${s === 'flip' ? 'animated' : s}</span>${img(r.zoom[s], `${s === 'flip' ? 'before, then after (animated)' : s}, area ${n + 1}`)}</div>`).join('')}</div>
       </figure>`).join('')}</div>`
     : '';

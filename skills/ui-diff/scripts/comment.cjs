@@ -49,8 +49,9 @@ const STATIC = '<details><summary>Before | After (still)</summary>\n';
 const tag = (kind) => (kind === 'flow' ? '🔀 **Flow change**' : 'Visual only');
 const caption = (r, n) => {
   const t = r.annotation;
-  if (!t) return '';
-  return `<sub>${String(n).includes(',') ? 'Areas' : 'Area'} ${n}: ${tag(t.kind)}${t.note ? ` · ${t.note.replace(/[<>|]/g, (c) => ({ '<': '&lt;', '>': '&gt;', '|': '&#124;' })[c])}` : ''}</sub>`;
+  if (!t || (!t.kind && !t.note)) return '';
+  const note = t.note && t.note.replace(/[<>|]/g, (c) => ({ '<': '&lt;', '>': '&gt;', '|': '&#124;' })[c]);
+  return `<sub>${String(n).includes(',') ? 'Areas' : 'Area'} ${n}: ${[t.kind && tag(t.kind), note].filter(Boolean).join(' · ')}</sub>`;
 };
 // Flow changes across the report, grouped by route ("New button …", "Link … now goes to …").
 function flowLines() {
@@ -133,7 +134,7 @@ function autoSummary() {
       if (shift) facts.push(`content shifted by up to ${shift}px`);
       // A size change with no tracked style change (e.g. max-width, flex/grid sizing).
       if (!g.length && resize) facts.push(resize.count > 1 ? `${resize.count} elements resized (${resize.els[0]}, …)` : `${resize.el} resized ${resize.from} → ${resize.to}`);
-      if (!facts.length) facts.push(`${pct}% of pixels changed with no computed-style differences (images, canvas or non-DOM content)`);
+      if (!facts.length) facts.push(run && run.snapshots ? `${pct}% of pixels changed` : `${pct}% of pixels changed with no computed-style differences (images, canvas or non-DOM content)`);
       what.push(`- \`${route}\` (${vps(changed)}) — ${facts.join('; ')}`);
     }
     for (const i of list) {
@@ -159,6 +160,7 @@ function autoSummary() {
   if (what.length) out.push('**What changed**', ...cap(what), '');
   const flows = flowLines();
   if (flows.length) out.push('**🔀 Flow changes** <sub>what users can do or where they go</sub>', ...cap(flows), '');
+  else if (what.length && run && run.snapshots) out.push('<sub>Compared as images only (snapshot tests): look at each before ⇄ after for new or moved controls and fields.</sub>', '');
   else if (what.length) out.push('<sub>Visual only: no controls, links, fields or pages were added, removed or retargeted.</sub>', '');
   if (look.size || probs.size) {
     const where = (f) => `${few(new Set([...f.routes].map((r) => `\`${r}\``)), 4)} (${vps(f.items)})`;

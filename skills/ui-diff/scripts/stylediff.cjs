@@ -506,8 +506,9 @@ function main() {
     const b = load(a.before, item.file);
     const af = load(a.after, item.file);
     if (!b && !af) {
-      // Snapshot mode (native previews): only images, no element data to measure.
-      item.flow = { kind: 'visual', changes: [] };
+      // Snapshot mode (native previews): only images, no element data to measure, so no
+      // flow-vs-visual verdict either (a new field and a new color look the same here).
+      delete item.flow;
       md.push(`## ${item.route || item.name} — ${item.viewport}${item.scheme && item.scheme !== 'light' ? ` · ${item.scheme}` : ''}`, '',
         `- Image only (no element data); ${(item.regions || []).length} changed area(s). Describe the change from the zoom images.`, '');
       continue;

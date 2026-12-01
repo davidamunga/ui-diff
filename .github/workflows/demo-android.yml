@@ -1,0 +1,55 @@
+# Runs ui-diff in snapshot mode (this checkout's action, not a release) on PRs that change the
+# Android demo app, so example PRs show what the comment looks like for a native app.
+# See examples/demo-android/README.md.
+name: UI diff (Android demo)
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, closed]
+    paths: ['examples/demo-android/**']
+
+permissions:
+  contents: write
+  pull-requests: write
+
+concurrency:
+  group: ui-diff-demo-android-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  ui-diff:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          fetch-depth: 0
+      # The PR that adds the demo app has nothing to compare against on base.
+      - id: base
+        run: |
+          if git cat-file -e "${{ github.event.pull_request.base.sha }}:examples/demo-android/settings.gradle.kts" 2>/dev/null; then
+            echo "has-app=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "::notice::base has no examples/demo-android yet; skipping ui-diff"
+          fi
+      - uses: actions/setup-java@v4
+        if: steps.base.outputs.has-app == 'true' && github.event.action != 'closed'
+        with:
+          distribution: temurin
+          java-version: 21
+      - uses: gradle/actions/setup-gradle@v4
+        if: steps.base.outputs.has-app == 'true' && github.event.action != 'closed'
+      # `closed` removes the PR's images from the assets branch.
+      - uses: ./
+        if: steps.base.outputs.has-app == 'true'
+        with:
+          config: examples/demo-android/.ui-diff.json
+      - uses: actions/upload-artifact@v4
+        if: always() && steps.base.outputs.has-app == 'true' && github.event.action != 'closed'
+        with:
+          name: ui-diff-report
+          path: |
+            .ui-diff/report
+            .ui-diff/*.log
+          include-hidden-files: true
+          if-no-files-found: ignore

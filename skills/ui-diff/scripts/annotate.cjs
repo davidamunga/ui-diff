@@ -70,7 +70,7 @@ for (const item of results.items) {
 // notes file: "*" < route < region id.
 function resolve({ id, item, r }) {
   const auto = (r.annotation && (r.annotation.auto || (r.annotation.source !== 'agent' && r.annotation))) ||
-    { kind: (item.flow && item.flow.kind) || 'visual', note: '', source: 'auto' };
+    { kind: item.flow ? item.flow.kind : null, note: '', source: 'auto' };
   let kind = auto.kind, note = auto.note, agent = false;
   for (const key of ['*', item.route, item.name, id]) {
     if (!key || !(key in notes)) continue;
@@ -111,7 +111,7 @@ function barHtml(side, kind, note, width) {
       ${flow ? 'background: #f59e0b; color: #1f1300;' : `background: ${after ? 'rgba(255,255,255,.22)' : 'rgba(55,65,81,.12)'}; color: inherit;`} }
     .note { margin-top: ${Math.round(fs * 0.25)}px; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
   </style></head><body><div id="bar"><div class="row"><span class="side">${after ? 'AFTER' : 'BEFORE'}</span>
-    <span class="tag">${flow ? 'Flow change' : 'Visual only'}</span></div>${note ? `<div class="note">${esc(note)}</div>` : ''}</div></body></html>`;
+    ${kind ? `<span class="tag">${flow ? 'Flow change' : 'Visual only'}</span>` : ''}</div>${note ? `<div class="note">${esc(note)}</div>` : ''}</div></body></html>`;
 }
 
 async function main() {

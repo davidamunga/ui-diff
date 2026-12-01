@@ -158,7 +158,7 @@ shows you the summary, and asks before posting anything to the PR. Results stay 
 side-by-side view and diff overlay.
 
 - **Storybook:** in projects with Storybook, the agent can compare the stories affected by the change instead of whole pages.
-- **Native mobile (Android, iOS, Flutter):** `run.sh --snapshots` records your snapshot-test suite (Paparazzi or Roborazzi for Jetpack Compose, [swift-snapshot-testing](https://github.com/pointfreeco/swift-snapshot-testing) for SwiftUI/UIKit, Flutter golden tests) on base and head in separate worktrees and diffs the images. Your committed snapshots aren't touched. Each side is a full build, so expect a few minutes. iOS needs macOS. There are no measured style values in this mode, only images.
+- **Native mobile (Android, iOS, Flutter):** `run.sh --snapshots` records your snapshot-test suite (Paparazzi or Roborazzi for Jetpack Compose, [swift-snapshot-testing](https://github.com/pointfreeco/swift-snapshot-testing) for SwiftUI/UIKit, Flutter golden tests) on base and head in separate worktrees and diffs the images. Your committed snapshots aren't touched. Each side is a full build, so expect a few minutes. iOS needs macOS. There are no measured style values in this mode, only images. The GitHub Action runs it too when the config has `snapshots` (set up the JDK or Xcode first); see [`examples/demo-android`](examples/demo-android/README.md).
 - **Figma:** the agent uses its Figma tool (such as the Figma MCP server) if it has one, otherwise the Figma REST API with a `FIGMA_TOKEN`. See [`figma.md`](skills/ui-diff/references/figma.md).
 - **Pages behind a login:** save a Playwright `storageState` for a test account and point `.ui-diff.json` at it. See [Configure](#configure).
 
@@ -327,6 +327,7 @@ action.yml                      GitHub Action (runs action/ci.sh)
 action/ci.sh                    the pipeline with no agent: run → publish → comment → post, or prune
 examples/workflows/             workflows to copy: ui-diff.yml, ui-diff-cleanup.yml, ui-diff-approve.yml
 examples/demo-app/              sample React app for example PRs (not installed with the skill)
+examples/demo-android/          sample Compose app (Paparazzi) for native snapshot-mode example PRs
 skills/ui-diff/
 ├── SKILL.md                    the workflow the agent follows
 ├── LICENSE.txt                 MIT (a copy that travels with the skill folder)
