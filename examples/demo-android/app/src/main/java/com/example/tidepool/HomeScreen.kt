@@ -21,8 +21,8 @@ fun HomeScreen() = Screen("Home") {
   Heading("Know the water before you get there.", 30)
   Muted("Tidepool collects readings from tide gauges and buoys and turns them into one calm, clear view.", 16)
   Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-    PrimaryButton("See pricing")
-    GhostButton("Open the demo")
+    PrimaryButton("Open the demo")
+    GhostButton("See pricing")
   }
   Spacer(Modifier.height(4.dp))
   features.forEach { (title, body) ->

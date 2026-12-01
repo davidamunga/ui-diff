@@ -22,7 +22,7 @@ private val plans = listOf(
 
 @Composable
 fun PricingScreen() = Screen("Pricing") {
-  Heading("Pricing that grows with your crew")
+  Heading("Simple plans for every crew")
   Muted("Pay for the sensors you watch. Every plan includes the full dashboard.")
   plans.forEach { p ->
     TideCard(highlight = p.highlight) {
@@ -31,7 +31,7 @@ fun PricingScreen() = Screen("Pricing") {
         if (p.highlight) {
           Spacer(Modifier.width(8.dp))
           Text(
-            "Most popular", fontSize = 12.sp, color = MaterialTheme.colorScheme.primary,
+            "Best for teams", fontSize = 12.sp, color = MaterialTheme.colorScheme.primary,
             modifier = Modifier.background(MaterialTheme.colorScheme.surfaceVariant, RoundedCornerShape(50)).padding(horizontal = 8.dp, vertical = 2.dp),
           )
         }
