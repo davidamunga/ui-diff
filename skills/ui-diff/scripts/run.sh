@@ -6,6 +6,7 @@
 # Usage: run.sh [--base <ref>] [--head <ref>] [--routes "/,/pricing"] [--viewports "desktop:1440x900,mobile:iPhone 13"]
 #               [--schemes light,dark] [--dev "<command with {port}>"] [--config <file>] [--keep]
 #               [--storybook [--stories "id1,id2"]] [--auto-routes]
+#               [--snapshots [--snapshot-tool <tool>] [--snapshot-command "<cmd>"]]
 #
 #   --base   default: the open PR's base branch, else origin's default branch, else main/master
 #   --head   a commit/ref to render instead of the working tree (use the PR's head SHA when
@@ -14,6 +15,9 @@
 #   --storybook  diff Storybook stories instead of pages (also config "storybook": true); the
 #            stories are picked from the changed files (stories.cjs), or given with --stories
 #   --auto-routes  add the routes routes.cjs picks from the changed files (logged with reasons)
+#   --snapshots  native mobile: run the project's snapshot tests (Paparazzi, Roborazzi,
+#            swift-snapshot-testing, Flutter goldens) in record mode on base and head and diff
+#            the images (also config "snapshots"); no dev server or browser capture. See snapshots.cjs.
 #
 # Output: .ui-diff/report/ — results.json, run.json, measured.md, index.html (review page) and the images.
 # Servers are started in their own process groups and only those groups are stopped;
@@ -24,7 +28,7 @@ S="$(cd "$(dirname "$0")" && pwd)"
 ROOT="$(git rev-parse --show-toplevel)"
 cd "$ROOT"
 WORK="$ROOT/.ui-diff"
-BASE_ARG="" HEAD_ARG="" ROUTES="" VIEWPORTS="" SCHEMES="" DEV="" KEEP=0 SB=0 STORIES="" AUTO=0
+BASE_ARG="" HEAD_ARG="" ROUTES="" VIEWPORTS="" SCHEMES="" DEV="" KEEP=0 SB=0 STORIES="" AUTO=0 SNAP=0 SNAP_TOOL="" SNAP_CMD=""
 CONFIG=""; [ -f "$ROOT/.ui-diff.json" ] && CONFIG="$ROOT/.ui-diff.json"
 
 while [ $# -gt 0 ]; do
@@ -40,6 +44,9 @@ while [ $# -gt 0 ]; do
     --storybook) SB=1; shift ;;
     --stories) STORIES="$2"; SB=1; shift 2 ;;
     --auto-routes) AUTO=1; shift ;;
+    --snapshots) SNAP=1; shift ;;
+    --snapshot-tool) SNAP_TOOL="$2"; SNAP=1; shift 2 ;;
+    --snapshot-command) SNAP_CMD="$2"; SNAP=1; shift 2 ;;
     *) echo "unknown option: $1" >&2; exit 1 ;;
   esac
 done
@@ -59,6 +66,8 @@ sbcfg() {
 [ -n "$(sbcfg on)" ] && SB=1
 SB_DIR="$(sbcfg dir)"; SB_DIR="${SB_DIR%/}"
 APP="${SB_DIR:+/$SB_DIR}" # the app's dir inside each checkout (Storybook may live in a sub-package)
+[ -n "$CONFIG" ] && [ "$(node -e 'const s=require(process.argv[1]).snapshots;console.log(s?1:0)' "$CONFIG")" = 1 ] && SNAP=1
+[ "$SNAP" = 1 ] && SB=0
 
 # --- tools & local ignore ---------------------------------------------------------
 bash "$S/setup.sh" >/dev/null
@@ -101,7 +110,7 @@ copy_untracked() {
   local dst="$1" f
   # copyFiles entries may be files or directories (a directory is copied recursively, skipping
   # node_modules, .git and .ui-diff), e.g. a gitignored generated API client.
-  { find . -maxdepth 4 \( -name node_modules -o -name .git -o -name .ui-diff \) -prune -o -name '.env*' -type f -print
+  { find . -maxdepth 4 \( -name node_modules -o -name .git -o -name .ui-diff \) -prune -o \( -name '.env*' -o -name local.properties \) -type f -print
     cfg copyFiles | while read -r f; do
       f="${f#./}"; f="${f%/}"
       if [ -d "$f" ]; then
@@ -145,7 +154,7 @@ prepare_deps() {
     { tail -n 30 "$WORK/install-$name.log" >&2; die "dependency install failed in $dst"; }
 }
 
-if [ -z "$HEAD_ARG" ] && [ -f package.json ] && [ ! -d node_modules ]; then
+if [ -z "$HEAD_ARG" ] && [ "$SNAP" = 0 ] && [ -f package.json ] && [ ! -d node_modules ]; then
   die "dependencies aren't installed in the working tree; install them first (e.g. npm install)"
 fi
 
@@ -161,12 +170,24 @@ if [ -n "$HEAD_ARG" ]; then
   copy_untracked "$HEAD_DIR"
   prepare_deps "$HEAD_DIR"
   [ -n "$APP" ] && [ ! -e "$HEAD_DIR$APP/node_modules" ] && prepare_deps "$HEAD_DIR" "$APP"
+elif [ "$SNAP" = 1 ]; then
+  # Recording rewrites the committed snapshot images, so never run it in the user's checkout:
+  # head is a worktree of HEAD with the uncommitted changes and untracked files copied in.
+  HEAD_DIR="$WORK/head"
+  add_worktree "$HEAD_DIR" "$HEAD_SHA"
+  copy_untracked "$HEAD_DIR"
+  if ! git diff --quiet HEAD; then
+    git diff HEAD --binary | git -C "$HEAD_DIR" apply --whitespace=nowarn || die "couldn't copy the uncommitted changes into the head worktree"
+  fi
+  git ls-files --others --exclude-standard -z | while IFS= read -r -d '' f; do
+    mkdir -p "$HEAD_DIR/$(dirname "$f")" && cp "$f" "$HEAD_DIR/$f"
+  done
 else
   HEAD_DIR="$ROOT"
 fi
 
 # --- routes from the diff (--auto-routes) ------------------------------------------
-if [ "$AUTO" = 1 ] && [ "$SB" = 0 ]; then
+if [ "$AUTO" = 1 ] && [ "$SB" = 0 ] && [ "$SNAP" = 0 ]; then
   RA=(--root "$HEAD_DIR" --base "$BASE_SHA" --routes "$ROUTES" --log --print)
   [ -n "$HEAD_ARG" ] && RA+=(--head "$HEAD_SHA")
   [ -n "$CONFIG" ] && RA+=(--config "$CONFIG")
@@ -175,7 +196,22 @@ if [ "$AUTO" = 1 ] && [ "$SB" = 0 ]; then
   ROUTES="${ROUTES:+$ROUTES,}$AUTO_ROUTES"; ROUTES="${ROUTES%,}"
 fi
 
+PGIDS=()
+cleanup() {
+  local p
+  for p in "${PGIDS[@]:-}"; do [ -n "$p" ] && kill -TERM -- "-$p" 2>/dev/null || true; done
+  sleep 1
+  for p in "${PGIDS[@]:-}"; do [ -n "$p" ] && kill -KILL -- "-$p" 2>/dev/null || true; done
+  if [ "$KEEP" = 0 ]; then
+    git worktree remove --force "$BASE_DIR" 2>/dev/null || true
+    [ "$HEAD_DIR" != "$ROOT" ] && git worktree remove --force "$HEAD_DIR" 2>/dev/null || true
+    git worktree prune
+  fi
+}
+trap cleanup EXIT
+
 # --- servers ----------------------------------------------------------------------
+if [ "$SNAP" = 0 ]; then
 if [ "$SB" = 1 ]; then
   [ -n "$DEV" ] || DEV="$(sbcfg command)"
   [ -n "$DEV" ] || DEV="$(node "$S/devcmd.cjs" "$HEAD_DIR$APP" --storybook)" || die "couldn't find Storybook in ${SB_DIR:-the repo root}; pass --dev \"<command with {port}>\" or set storybook.dir"
@@ -191,19 +227,6 @@ log "dev command: $DEV"
 
 free_port() { node -e 'const s=require("net").createServer();s.listen(0,()=>{console.log(s.address().port);s.close()})'; }
 
-PGIDS=()
-cleanup() {
-  local p
-  for p in "${PGIDS[@]:-}"; do [ -n "$p" ] && kill -TERM -- "-$p" 2>/dev/null || true; done
-  sleep 1
-  for p in "${PGIDS[@]:-}"; do [ -n "$p" ] && kill -KILL -- "-$p" 2>/dev/null || true; done
-  if [ "$KEEP" = 0 ]; then
-    git worktree remove --force "$BASE_DIR" 2>/dev/null || true
-    [ "$HEAD_DIR" != "$ROOT" ] && git worktree remove --force "$HEAD_DIR" 2>/dev/null || true
-    git worktree prune
-  fi
-}
-trap cleanup EXIT
 
 # Starts "$DEV" in its own process group, so cleanup can stop it and all its children
 # (and only those). Must run in this shell, not a subshell, so PGIDS is recorded.
@@ -290,12 +313,32 @@ node "$S/capture.cjs" --url "http://localhost:$HEAD_PORT" --out "$WORK/shots/aft
 C2=$!
 wait "$C1" || { cat "$WORK/capture-base.log" >&2; die "base capture failed"; }
 wait "$C2" || { cat "$WORK/capture-head.log" >&2; die "head capture failed"; }
+else
+# --- snapshot tests (native mobile) ------------------------------------------------
+  rm -rf "$WORK/shots" "$WORK/report"
+  SA=(); [ -n "$CONFIG" ] && SA+=(--config "$CONFIG")
+  [ -n "$SNAP_TOOL" ] && SA+=(--tool "$SNAP_TOOL")
+  [ -n "$SNAP_CMD" ] && SA+=(--command "$SNAP_CMD")
+  SNAP_TOOL="$(node "$S/snapshots.cjs" --dir "$HEAD_DIR" --detect ${SA[@]+"${SA[@]}"} || true)"
+  [ -n "$SNAP_TOOL" ] || SNAP_TOOL=custom
+  [ -n "$SNAP_CMD" ] || [ "$SNAP_TOOL" != custom ] || die "no snapshot tests found (Paparazzi, Roborazzi, swift-snapshot-testing, Flutter goldens); set snapshots.command and snapshots.images in .ui-diff.json"
+  # One side at a time: two Gradle or Xcode builds at once mostly fight over CPU and caches.
+  for side in base head; do
+    dir="$BASE_DIR"; [ "$side" = head ] && dir="$HEAD_DIR"
+    out="$WORK/shots/before"; [ "$side" = head ] && out="$WORK/shots/after"
+    log "recording $SNAP_TOOL snapshots on $side (log: $WORK/snapshots-$side.log)…"
+    node "$S/snapshots.cjs" --dir "$dir" --out "$out" ${SA[@]+"${SA[@]}"} > "$WORK/snapshots-$side.json" 2> "$WORK/snapshots-$side.log" ||
+      { tail -n 30 "$WORK/snapshots-$side.log" >&2; die "$side snapshot run failed (log: $WORK/snapshots-$side.log)"; }
+    node -e 'const r=require(process.argv[1]);console.error(`› ${process.argv[2]}: ${r.captured} snapshot(s)`);for(const w of r.warnings)console.error(`› ${w}`)' "$WORK/snapshots-$side.json" "$side"
+  done
+fi
 
 DIFF=() SDIFF=()
 [ "$(cfg animate)" = false ] && DIFF+=(--no-animate)
 # Load the changed captures on base a second time: whatever differs between two loads of the
 # same code (carousels, live data, lazy images) is noise, not this PR.
-if [ "$(cfg recheck)" != false ]; then
+# (Snapshot renderers are deterministic and a second suite run is slow, so not in snapshot mode.)
+if [ "$SNAP" = 0 ] && [ "$(cfg recheck)" != false ]; then
   CHANGED="$(node "$S/diff.cjs" --before "$WORK/shots/before" --after "$WORK/shots/after" --out "$WORK/report" --dry |
     node -e 'console.log(JSON.parse(require("fs").readFileSync(0, "utf8")).join(","))')"
   if [ -n "$CHANGED" ]; then
@@ -316,14 +359,14 @@ node "$S/annotate.cjs" --report "$WORK/report" ${ANN[@]+"${ANN[@]}"} > /dev/null
   log "couldn't annotate the animations; they keep plain BEFORE/AFTER labels (log: $WORK/annotate.log)"
 
 node -e '
-const [out, baseRef, baseSha, headRef, headSha, dirty, basePort, headPort, sb] = process.argv.slice(1);
+const [out, baseRef, baseSha, headRef, headSha, dirty, basePort, headPort, sb, snap] = process.argv.slice(1);
 const m = [...require(out + "/../shots/after/manifest.json"), ...require(out + "/../shots/before/manifest.json")];
 require("fs").writeFileSync(out + "/run.json", JSON.stringify({
   base: { ref: baseRef, sha: baseSha }, head: { ref: headRef || "working tree", sha: headSha, dirty: dirty === "true" },
   routes: [...new Set(m.map((e) => e.route))], viewports: [...new Set(m.map((e) => e.viewport))], schemes: [...new Set(m.map((e) => e.scheme))],
-  ports: { base: Number(basePort), head: Number(headPort) }, ...(sb === "1" ? { storybook: true } : {}),
+  ...(snap ? { snapshots: snap, images: new Set(m.map((e) => e.file)).size } : { ports: { base: Number(basePort), head: Number(headPort) } }), ...(sb === "1" ? { storybook: true } : {}),
 }, null, 2));
-' "$WORK/report" "$BASE_REF" "$BASE_SHA" "$HEAD_ARG" "$HEAD_SHA" "$HEAD_DIRTY" "$BASE_PORT" "$HEAD_PORT" "$SB"
+' "$WORK/report" "$BASE_REF" "$BASE_SHA" "$HEAD_ARG" "$HEAD_SHA" "$HEAD_DIRTY" "${BASE_PORT:-}" "${HEAD_PORT:-}" "$SB" "$([ "$SNAP" = 1 ] && echo "$SNAP_TOOL")"
 
 node "$S/viewer.cjs" --report "$WORK/report" > /dev/null
 log "done — $WORK/report"

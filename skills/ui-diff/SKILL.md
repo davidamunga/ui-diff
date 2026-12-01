@@ -1,6 +1,6 @@
 ---
 name: ui-diff
-description: Show the visual / UI / UX impact of a pull request. Renders the affected pages of a web app at the base and head commits, pixel-diffs the screenshots, measures exact style changes (colors, spacing, type, contrast), writes a plain-language summary for designers and reviewers, and posts before/after images to the PR as a comment or in the description. Use this whenever someone wants reviewers to *see* a frontend change — "add screenshots to my PR", "what does this PR look like", "visual diff", "before/after", "design review", "did my CSS change break anything", "show the UI changes", "visual regression check" — even if they don't say "UI diff" or "design diff". Works with any web app that runs on a local dev server (React, Next.js, Vue, Nuxt, Svelte, Angular, Astro, plain HTML).
+description: Show the visual / UI / UX impact of a pull request. Renders the affected pages of a web app at the base and head commits, pixel-diffs the screenshots, measures exact style changes (colors, spacing, type, contrast), writes a plain-language summary for designers and reviewers, and posts before/after images to the PR as a comment or in the description. Use this whenever someone wants reviewers to *see* a frontend change — "add screenshots to my PR", "what does this PR look like", "visual diff", "before/after", "design review", "did my CSS change break anything", "show the UI changes", "visual regression check" — even if they don't say "UI diff" or "design diff". Works with any web app that runs on a local dev server (React, Next.js, Vue, Nuxt, Svelte, Angular, Astro, plain HTML), and with native mobile apps through their snapshot tests (Jetpack Compose with Paparazzi or Roborazzi, SwiftUI with swift-snapshot-testing, Flutter goldens).
 license: MIT (see LICENSE.txt)
 compatibility: Needs bash, git and Node.js 18+; the GitHub CLI (gh, logged in) to post to PRs; python3 for plain-HTML sites. The first run downloads Playwright + Chromium (~150 MB) into ~/.cache/ui-diff. macOS or Linux.
 metadata:
@@ -57,6 +57,12 @@ mostly to components, diff their stories instead of pages with `run.sh --storybo
 picks the stories from the changed files itself. Stay with pages for routes, layouts and
 app-level styles. See the Storybook section of `references/route-mapping.md`.
 
+**Native mobile apps** (Android, iOS, Flutter) have no pages to load, so use their snapshot
+tests instead: `run.sh --snapshots`. It finds Paparazzi or Roborazzi (Compose), swift-snapshot-testing
+(SwiftUI/UIKit) or Flutter golden tests, records the whole suite on base and on head, and diffs
+the images. Screens without a snapshot test can't be checked; say so under **Not checked**.
+Skip `routes.cjs` in this mode. See `references/config.md` for `"snapshots"`.
+
 Tell the user in a line or two which routes you'll capture and why, then continue. Only ask
 when you can't find any route, or when a dynamic route needs an id you can't find. Keep
 track of routes that are **affected but not captured** (too many to check, needs a login,
@@ -89,6 +95,20 @@ In one go, it:
 **Storybook mode** (`--storybook`, or `--stories "button--primary,card--*"` to choose them
 yourself) starts Storybook instead of the dev server, logs which stories it picked and why,
 and names results by story id. If no story matches, it exits and suggests ids.
+
+**Snapshot mode** (`--snapshots`, or config `"snapshots"`; `--snapshot-tool` and
+`--snapshot-command` override detection) skips the dev server and browser. It runs the
+record task (`./gradlew recordPaparazziDebug`, `recordRoborazziDebug`, `swift test` or
+`xcodebuild test` with `SNAPSHOT_TESTING_RECORD=all`, `flutter test --update-goldens`) in a
+worktree for each side, one side at a time; head is always a worktree, so the committed
+snapshots in the user's checkout are never rewritten. Only images the run writes count, so a
+deleted test shows as *removed*. Expect minutes, not seconds, because each side is a full
+build. Swift's record mode makes the tests "fail"; that's expected and logged. Snapshot images
+have no element data, so `measured.md` has no measured values and every area is tagged
+**Visual only**. Write the summary from the zoom images, and set `"kind": "flow"` in
+`notes.json` where a screen gained or lost a step. Labels come from the file names
+(`ButtonTest primary`, `LoginViewTests › Login`), and the device and dark mode are read from
+them when present.
 
 It prints counts like `{"changed":2,"added":1,"unchanged":3,...}`. Defaults: base = the PR's
 base branch (else the default branch), viewports = desktop 1440×900 + iPhone 13, light mode.

@@ -186,7 +186,8 @@ if (problemCount) stats.push(`⚠️ ${problemCount} possible problem${problemCo
 out.push(`<sub>${stats.join(' · ')}</sub>`);
 if (run) {
   const head = `\`${run.head.sha.slice(0, 7)}\`${run.head.dirty ? ' + uncommitted changes' : ''}`;
-  out.push(`<sub>Checked ${run.storybook ? 'stories ' : ''}${run.routes.map((r) => `\`${r}\``).join(', ')} at ${run.viewports.join(', ')}${run.schemes.length > 1 ? ` (${run.schemes.join(', ')})` : ''} — \`${run.base.sha.slice(0, 7)}\` → ${head}. ${run.storybook ? 'Stories' : 'Pages'} not listed were not checked.</sub>`);
+  if (run.snapshots) out.push(`<sub>Checked all ${run.images} snapshot${run.images === 1 ? '' : 's'} (${run.routes.length} preview${run.routes.length === 1 ? '' : 's'}) the ${run.snapshots} suite records — \`${run.base.sha.slice(0, 7)}\` → ${head}. Screens without a snapshot test were not checked.</sub>`);
+  else out.push(`<sub>Checked ${run.storybook ? 'stories ' : ''}${run.routes.map((r) => `\`${r}\``).join(', ')} at ${run.viewports.join(', ')}${run.schemes.length > 1 ? ` (${run.schemes.join(', ')})` : ''} — \`${run.base.sha.slice(0, 7)}\` → ${head}. ${run.storybook ? 'Stories' : 'Pages'} not listed were not checked.</sub>`);
 }
 out.push('');
 if (a.approval) {

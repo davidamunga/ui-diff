@@ -48,7 +48,7 @@ for CI.
 - **Posts it to the PR** as a comment or a section of the description. Re-runs update it instead of adding new ones.
 - **Can gate the merge on a design sign-off:** a `ui-diff/design-review` check stays pending until someone with write access ticks "Design approved" in the comment.
 
-It also works on **Storybook** stories, compares the result against a **Figma** frame you
+It also works on **native mobile apps** through their snapshot tests (Compose, SwiftUI, Flutter), on **Storybook** stories, compares the result against a **Figma** frame you
 link, and writes a local review page with a before/after slider.
 
 ## Install
@@ -158,6 +158,7 @@ shows you the summary, and asks before posting anything to the PR. Results stay 
 side-by-side view and diff overlay.
 
 - **Storybook:** in projects with Storybook, the agent can compare the stories affected by the change instead of whole pages.
+- **Native mobile (Android, iOS, Flutter):** `run.sh --snapshots` records your snapshot-test suite (Paparazzi or Roborazzi for Jetpack Compose, [swift-snapshot-testing](https://github.com/pointfreeco/swift-snapshot-testing) for SwiftUI/UIKit, Flutter golden tests) on base and head in separate worktrees and diffs the images. Your committed snapshots aren't touched. Each side is a full build, so expect a few minutes. iOS needs macOS. There are no measured style values in this mode, only images.
 - **Figma:** the agent uses its Figma tool (such as the Figma MCP server) if it has one, otherwise the Figma REST API with a `FIGMA_TOKEN`. See [`figma.md`](skills/ui-diff/references/figma.md).
 - **Pages behind a login:** save a Playwright `storageState` for a test account and point `.ui-diff.json` at it. See [Configure](#configure).
 
@@ -337,6 +338,7 @@ skills/ui-diff/
 │   ├── routes.cjs              changed files → routes to capture (per framework)
 │   ├── imports.cjs             import graph shared by routes.cjs and stories.cjs
 │   ├── stories.cjs             Storybook mode: changed files → stories to capture
+│   ├── snapshots.cjs           snapshot mode: record native snapshot tests, collect the images
 │   ├── capture.cjs             deterministic screenshots + computed-style snapshots
 │   ├── diff.cjs                pixel diff, changed regions, zoom crops
 │   ├── stylediff.cjs           measured style/layout/copy/contrast changes
